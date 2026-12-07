@@ -1,0 +1,6 @@
+streamlit==1.68.0
+tensorflow==2.21.0        # atau tensorflow-cpu==2.21.0 jika hosting gratis terasa berat
+opencv-python-headless
+numpy
+pillow
+matplotlib
