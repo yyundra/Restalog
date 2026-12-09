@@ -14,7 +14,7 @@ APP_DIR = Path(__file__).parent
 MODEL_PATH = APP_DIR / "models" / "best_unet.keras"
 SAMPLE_DIR = APP_DIR / "samples"
 
-st.set_page_config(page_title="Restorasi foto film analog", page_icon="🎞️", layout="wide")
+st.set_page_config(page_title="Restalog — Restorasi Foto Film Analog", page_icon="🎞️", layout="wide")
 
 CSS = r"""
 <style>
@@ -146,7 +146,7 @@ def get_model():
 # ---------- Kepala halaman ----------
 st.markdown(
     """<div class="hero"><div class="sprockets"></div>
-<h1>Restorasi foto film analog</h1>
+<h1>Restalog</h1>
 <p>Unggah foto film yang berdebu atau tergores. Aplikasi menandai kerusakannya, menambalnya, lalu mengembalikan kontras foto.</p>
 <ol class="flow"><li><b>1</b>Praproses</li><li><b>2</b>Deteksi kerusakan dengan U-Net</li><li><b>3</b>Inpainting</li><li><b>4</b>Kontras dengan CLAHE</li></ol></div>""",
     unsafe_allow_html=True,
@@ -195,33 +195,21 @@ with right:
             st.error(f"{e} Coba JPG atau PNG lain.")
             run = False
 
-# ---------- Pengaturan lanjutan (opsional, sudah terisi nilai bawaan) ----------
+# ---------- Konfigurasi internal (nilai bawaan) ----------
+# Parameter pemrosesan tetap menggunakan default pipeline dan tidak ditampilkan
+# sebagai kontrol di antarmuka. Fitur input, hasil, diagnostik, dan unduhan tetap ada.
 D = pl.DEFAULTS
-with st.expander("Pengaturan lanjutan (opsional)"):
-    st.caption("Nilai bawaan sudah dipilih untuk foto film. Ubah hanya jika hasilnya kurang pas.")
-    c1, c2 = st.columns(2, gap="large")
-    with c1:
-        st.markdown("**Deteksi kerusakan**")
-        low = st.slider("Sensitivitas (threshold bawah)", 0.05, 0.90, D["low"], 0.05,
-                        help="Piksel di atas nilai ini ikut ditandai jika tersambung ke area yang pasti rusak. Turunkan untuk menangkap goresan samar.")
-        high = st.slider("Batas yakin (threshold atas)", 0.20, 0.95, D["high"], 0.05,
-                         help="Piksel di atas nilai ini pasti dianggap rusak.")
-        analysis_side = st.select_slider("Resolusi analisis (piksel)", [512, 1024, 1536], value=D["analysis_side"],
-                                         help="Makin besar makin teliti untuk goresan tipis, tetapi lebih lambat.")
-        dilate_px = st.slider("Tebalkan mask (piksel)", 0, 5, D["dilate_px"],
-                              help="Dilasi morfologi: memperluas area yang ditambal agar tepi goresan ikut terperbaiki.")
-    with c2:
-        st.markdown("**Perbaikan dan kontras**")
-        method = st.radio("Metode inpainting", list(pl.METHODS), index=list(pl.METHODS).index(D["method"]), horizontal=True)
-        radius = st.slider("Radius inpainting (piksel)", 1, 10, D["radius"])
-        use_clahe = st.toggle("Terapkan CLAHE", value=D["use_clahe"])
-        clip_limit = st.slider("Clip limit", 0.5, 4.0, D["clip_limit"], 0.5, disabled=not use_clahe,
-                               help="Makin besar makin kontras, tetapi grain film ikut menonjol.")
-        strength = st.slider("Kekuatan CLAHE", 0.2, 1.0, D["strength"], 0.1, disabled=not use_clahe,
-                             help="Campuran hasil CLAHE dengan foto asli. 1,0 berarti CLAHE penuh.")
-        max_side = st.select_slider("Sisi terpanjang maksimum (piksel)", [1024, 1536, 2000, 3000], value=D["max_side"],
-                                    help="Foto yang lebih besar diperkecil agar proses tidak terlalu lama.")
-    tile_grid = D["tile_grid"]
+low = D["low"]
+high = D["high"]
+analysis_side = D["analysis_side"]
+dilate_px = D["dilate_px"]
+method = D["method"]
+radius = D["radius"]
+use_clahe = D["use_clahe"]
+clip_limit = D["clip_limit"]
+strength = D["strength"]
+max_side = D["max_side"]
+tile_grid = D["tile_grid"]
 
 # ---------- Proses ----------
 if run:
@@ -268,7 +256,7 @@ if res:
     m3.metric("Waktu proses", f"{sum(res['times'].values()):.1f} detik")
 
     if res["damage_pct"] == 0:
-        st.warning("U-Net tidak menemukan kerusakan. Buka Pengaturan lanjutan, turunkan sensitivitas, lalu proses lagi. Tab Diagnostik deteksi menunjukkan apa yang dilihat model.")
+        st.warning("U-Net tidak menemukan kerusakan pada foto ini. Periksa tab Diagnostik deteksi untuk melihat peta probabilitas keluaran model.")
 
     tab_cmp, tab_steps, tab_hist, tab_diag = st.tabs(["Sebelum dan sesudah", "Tahap demi tahap", "Histogram", "Diagnostik deteksi"])
 
@@ -292,23 +280,21 @@ if res:
             st.pyplot(fig, clear_figure=True)
             st.caption("CLAHE meratakan histogram secara lokal, sehingga sebaran intensitas melebar.")
         else:
-            note("Aktifkan CLAHE di Pengaturan lanjutan, lalu proses ulang untuk melihat histogram.")
+            note("CLAHE tidak diterapkan pada konfigurasi pemrosesan ini.")
 
     with tab_diag:
         st.image(res["heatmap"], caption="Peta probabilitas rusak dari U-Net (terang = model yakin rusak)", width=520)
         st.caption("Piksel dengan probabilitas rusak minimal "
                    + ", ".join(f"{t:.2f}: {v:.2f}%" for t, v in res["prob_stats"].items())
                    + f". Resolusi analisis {res['analysis_side']} piksel.")
-        note("Goresan yang tampak samar di peta ini masih bisa ditangkap dengan menurunkan sensitivitas. "
-             "Jika goresan sama sekali tidak terlihat di peta, model belum mengenali jenis kerusakan itu "
-             "dan perlu dilatih dengan data yang lebih mirip foto asli.")
+        note("Jika goresan sama sekali tidak terlihat di peta probabilitas, model kemungkinan belum mengenali jenis kerusakan tersebut "
+             "dan perlu dikembangkan dengan data training yang lebih mirip foto asli.")
 
     st.markdown('<div style="height:0.8rem"></div>', unsafe_allow_html=True)
     d1, d2, _ = st.columns([1, 1, 2])
     d1.download_button("Unduh hasil (PNG)", res["png_final"], f"{res['name']}_restorasi.png", "image/png")
     d2.download_button("Unduh mask (PNG)", res["png_mask"], f"{res['name']}_mask.png", "image/png")
 
-    st.caption("Setelah mengubah pengaturan lanjutan, klik Restorasi foto lagi untuk memprosesnya.")
 
 # ---------- Penjelasan ----------
 with st.expander("Bagaimana cara kerjanya?"):
